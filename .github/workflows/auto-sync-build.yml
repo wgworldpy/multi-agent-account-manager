@@ -1,0 +1,116 @@
+name: Auto sync upstream + Windows build
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: Build even if upstream unchanged
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-sync-build
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      version: ${{ steps.sync.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ldjx7/multi-agent-account-manager.git || true
+          git fetch upstream main patch 2>/dev/null || git fetch upstream main
+          git fetch origin patch || true
+          before=$(git rev-parse HEAD)
+          git merge --no-edit upstream/main || { echo "merge conflict with upstream"; exit 1; }
+          if git rev-parse --verify origin/patch >/dev/null 2>&1; then
+            git merge --no-edit origin/patch || { echo "merge conflict with patch"; exit 1; }
+          fi
+          after=$(git rev-parse HEAD)
+          if [ "$before" != "$after" ]; then
+            git push origin main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - run: npm ci
+      - name: Fetch sing-box sidecar binaries
+        run: node scripts/fetch-sing-box.mjs --targets x86_64-pc-windows-msvc
+      - name: Build community Windows package
+        env:
+          DIEHAO_EDITION: community
+        run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.desktop.conf.json --ci
+      - uses: actions/upload-artifact@v7
+        with:
+          name: community-windows-x64-nsis
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [sync, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v7
+        with:
+          name: community-windows-x64-nsis
+          path: ${{ runner.temp }}/artifacts
+      - name: Publish release + latest-community.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.sync.outputs.version }}
+        run: |
+          exe=$(find "$RUNNER_TEMP/artifacts" -name '*-setup.exe' -type f | head -n 1)
+          test -n "$exe"
+          mkdir -p "$RUNNER_TEMP/pub"
+          cp "$exe" "$RUNNER_TEMP/pub/community-windows-x64-setup.exe"
+          tag="v${VERSION}-patch"
+          sha=$(sha256sum "$RUNNER_TEMP/pub/community-windows-x64-setup.exe" | awk '{print $1}')
+          size=$(stat -c%s "$RUNNER_TEMP/pub/community-windows-x64-setup.exe")
+          jq -n --arg version "$VERSION" --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/community-windows-x64-setup.exe" --arg sha "$sha" --argjson size "$size" '{edition:"community",version:$version,notes:"wgworld patch build",pub_date:$pub_date,release_page_url:"https://github.com/'"${GITHUB_REPOSITORY}"'/releases/tag/'"${tag}"'",platforms:{windows:{url:$url,sha256:$sha,filename:"community-windows-x64-setup.exe",size:$size}}}' > "$RUNNER_TEMP/pub/latest-community.json"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$RUNNER_TEMP/pub/community-windows-x64-setup.exe" "$RUNNER_TEMP/pub/latest-community.json" --clobber
+            gh release edit "$tag" --latest
+          else
+            gh release create "$tag" "$RUNNER_TEMP/pub/community-windows-x64-setup.exe" "$RUNNER_TEMP/pub/latest-community.json" --title "patch $tag" --notes "Subscription pool detour via global front relay; own update source; no sponsor ads." --latest
+          fi
