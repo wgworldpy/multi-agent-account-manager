@@ -6093,7 +6093,10 @@ impl SessionManager {
         let locked = self.inner.lock().await;
         locked.app_data_dir.join("profiles").join(&key.uuid)
       };
-      Self::clear_deferred_windows_cookies(&pdir);
+      // patch: protocol probe (view_instance_id == 0) must not delete deferred sync cookies (issue #129)
+      if view_instance_id > 0 {
+        Self::clear_deferred_windows_cookies(&pdir);
+      }
     }
     if let Some(title) = fg_title {
       #[cfg(desktop)]
