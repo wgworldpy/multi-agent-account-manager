@@ -7,15 +7,15 @@ use tauri::Emitter;
 use url::Url;
 
 const LATEST_MANIFEST_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/latest.json";
+  "https://github.com/wgworldpy/multi-agent-account-manager/releases/latest/download/latest.json";
 const LATEST_COMMUNITY_MANIFEST_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/latest-community.json";
+  "https://github.com/wgworldpy/multi-agent-account-manager/releases/latest/download/latest-community.json";
 const GITHUB_LATEST_API_URL: &str =
-  "https://api.github.com/repos/ldjx7/multi-agent-account-manager/releases/latest";
+  "https://api.github.com/repos/wgworldpy/multi-agent-account-manager/releases/latest";
 const GITHUB_RELEASES_LIST_API_URL: &str =
-  "https://api.github.com/repos/ldjx7/multi-agent-account-manager/releases?per_page=20";
+  "https://api.github.com/repos/wgworldpy/multi-agent-account-manager/releases?per_page=20";
 const RELEASES_PAGE_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases";
+  "https://github.com/wgworldpy/multi-agent-account-manager/releases";
 const RAW_SERVER_URL: &str = match option_env!("DIEHAO_SERVER_URL") {
   Some(v) => v,
   None => "",
@@ -1512,9 +1512,9 @@ pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), Str
 }
 
 const COMMUNITY_QR_JSON_URL: &str =
-  "https://raw.githubusercontent.com/ldjx7/multi-agent-account-manager/main/community.json";
+  "https://raw.githubusercontent.com/wgworldpy/multi-agent-account-manager/main/community.json";
 const COMMUNITY_DISCUSSIONS_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/discussions";
+  "https://github.com/wgworldpy/multi-agent-account-manager/discussions";
 const COMMUNITY_TELEGRAM_URL: &str = "https://t.me/+MvesIGdQFGxiODk9";
 const MAX_QR_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 static COMMUNITY_QR_CACHE: tokio::sync::OnceCell<
@@ -1724,7 +1724,7 @@ pub async fn fetch_community_qr(force: bool) -> Result<CommunityQrInfo, String> 
 }
 
 const SPECIAL_THANKS_JSON_URL: &str =
-  "https://raw.githubusercontent.com/ldjx7/multi-agent-account-manager/main/thanks.json";
+  "https://raw.githubusercontent.com/wgworldpy/multi-agent-account-manager/main/thanks.json";
 const MAX_THANKS_AVATAR_BYTES: usize = 512 * 1024;
 static SPECIAL_THANKS_CACHE: tokio::sync::OnceCell<
   tokio::sync::Mutex<Option<(std::time::Instant, SpecialThanksInfo)>>,
@@ -2130,7 +2130,7 @@ mod tests {
   fn select_github_asset_isolates_official_and_community() {
     let make = |name: &str| GithubAsset {
       name: name.to_string(),
-      browser_download_url: format!("https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16/{name}"),
+      browser_download_url: format!("https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16/{name}"),
       size: 100,
       digest: None,
     };
@@ -2186,47 +2186,47 @@ mod tests {
   fn edition_asset_guard_blocks_cross_edition_urls() {
     assert!(!is_asset_allowed_for_edition(
       "official",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.15/account-manager-community-windows-x64-setup.exe",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.15/account-manager-community-windows-x64-setup.exe",
       None
     ));
     assert!(!is_asset_allowed_for_edition(
       "official",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16-community/community-windows-x64-setup.exe",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16-community/community-windows-x64-setup.exe",
       Some("community-windows-x64-setup.exe")
     ));
     assert!(is_asset_allowed_for_edition(
       "official",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16/account-manager-windows-x64-setup.exe",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16/account-manager-windows-x64-setup.exe",
       Some("account-manager-windows-x64-setup.exe")
     ));
     assert!(!is_asset_allowed_for_edition(
       "community",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16/account-manager-windows-x64-setup.exe",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16/account-manager-windows-x64-setup.exe",
       Some("account-manager-windows-x64-setup.exe")
     ));
     assert!(is_asset_allowed_for_edition(
       "community",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16-community/community-windows-x64-setup.exe",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16-community/community-windows-x64-setup.exe",
       Some("community-windows-x64-setup.exe")
     ));
     assert!(!is_asset_allowed_for_edition(
       "official",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16-community/community-linux-x64.AppImage",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16-community/community-linux-x64.AppImage",
       Some("community-linux-x64.AppImage")
     ));
     assert!(is_asset_allowed_for_edition(
       "official",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16/account-manager-linux-x64.AppImage",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16/account-manager-linux-x64.AppImage",
       Some("account-manager-linux-x64.AppImage")
     ));
     assert!(!is_asset_allowed_for_edition(
       "community",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16/account-manager-linux-x64.AppImage",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16/account-manager-linux-x64.AppImage",
       Some("account-manager-linux-x64.AppImage")
     ));
     assert!(is_asset_allowed_for_edition(
       "community",
-      "https://github.com/ldjx7/multi-agent-account-manager/releases/download/v0.9.16-community/community-linux-x64.AppImage",
+      "https://github.com/wgworldpy/multi-agent-account-manager/releases/download/v0.9.16-community/community-linux-x64.AppImage",
       Some("community-linux-x64.AppImage")
     ));
   }

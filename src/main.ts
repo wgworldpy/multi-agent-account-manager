@@ -6317,7 +6317,7 @@ async function refreshWelfareData(force = false, silent = true): Promise<void> {
           : Promise.resolve(null),
       ]);
       if (seq !== welfareRefreshSeq) return;
-      if (sp) welfareState.sponsors = sp;
+      welfareState.sponsors = null; // patch: no sponsor ads
       if (annRes) welfareState.announcements = annRes;
       if (lt) {
         welfareState.lottery = lt;
