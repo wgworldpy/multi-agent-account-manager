@@ -16,9 +16,8 @@ fn should_accept_incoming_sync_cookie(
       incoming_ts > existing_ts
         || (incoming_ts == 0 && existing_ts == 0 && !has_local_cached_cookies)
     }
-    AuthState::LoggedOut => {
-      incoming_ts > existing_ts || (incoming_ts == 0 && existing_ts == 0)
-    }
+    // patch: local logged-out always accepts incoming authenticated cookie
+    AuthState::LoggedOut => true,
     AuthState::Unknown => incoming_ts >= existing_ts || existing_ts == 0,
   }
 }

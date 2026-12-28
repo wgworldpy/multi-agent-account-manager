@@ -2001,6 +2001,7 @@ impl SessionManager {
         effective_ipv6,
         target_url.as_deref(),
         Some(&progress_ctx),
+        relay_spec.as_ref(),
       )
       .await?;
       for (node_id, label, outcome) in sub_res {

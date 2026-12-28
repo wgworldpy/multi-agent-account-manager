@@ -2299,6 +2299,7 @@ pub fn build_singbox_test_config(
   clash_api_port: u16,
   bypass_iface: Option<&str>,
   enable_ipv6: bool,
+  relay: Option<&RelayOutboundSpec>,
 ) -> Value {
   let ipv4_route = has_ipv4_route();
   let domain_strategy = resolve_domain_strategy(enable_ipv6, ipv4_route);
@@ -2313,6 +2314,23 @@ pub fn build_singbox_test_config(
     };
     sanitize_singbox_outbound(&mut ob);
     ob.insert("tag".to_string(), json!(out_tag));
+    if relay.is_some() {
+      // patch: speedtest nodes also chain via global front relay
+      ob.insert("detour".to_string(), json!("out_relay"));
+    }
+    apply_outbound_domain_resolver(&mut ob, dns_tag, domain_strategy);
+    if let Some(iface) = bypass_iface {
+      ob.insert("bind_interface".to_string(), json!(iface));
+    }
+    outbounds.push(Value::Object(ob));
+  }
+  if let Some(relay_spec) = relay {
+    let mut ob = match relay_spec.outbound.clone() {
+      Value::Object(map) => map,
+      _ => serde_json::Map::new(),
+    };
+    sanitize_singbox_outbound(&mut ob);
+    ob.insert("tag".to_string(), json!("out_relay"));
     apply_outbound_domain_resolver(&mut ob, dns_tag, domain_strategy);
     if let Some(iface) = bypass_iface {
       ob.insert("bind_interface".to_string(), json!(iface));
@@ -3863,6 +3881,7 @@ mod desktop_runtime {
     bypass_iface: Option<&str>,
     enable_ipv6: bool,
     progress: Option<&PoolTestProgressCtx>,
+    relay: Option<&RelayOutboundSpec>,
   ) -> Result<Vec<(String, String, Result<(u64, String), String>)>, String> {
     const PROBE_URLS: [&str; 3] = [
       "https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204",
@@ -3902,7 +3921,7 @@ mod desktop_runtime {
     let clash_api_port = *allocate_free_ports(1)?
       .first()
       .ok_or_else(|| "分配本地测速端口失败".to_string())?;
-    let cfg_json = build_singbox_test_config(&valid_nodes, clash_api_port, bypass_iface, enable_ipv6);
+    let cfg_json = build_singbox_test_config(&valid_nodes, clash_api_port, bypass_iface, enable_ipv6, relay);
     let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
     let cfg_path = rt_dir.join(format!("sing-box-test-{seq}.json"));
     let cfg_bytes =
@@ -4021,6 +4040,7 @@ mod desktop_runtime {
     enable_ipv6: bool,
     target_url: &str,
     progress: Option<&PoolTestProgressCtx>,
+    relay: Option<&RelayOutboundSpec>,
   ) -> Result<Vec<(String, String, Result<(u64, String), String>)>, String> {
     let rt_dir = runtime_dir(app)?;
     let mut invalid_results: Vec<(String, String, Result<(u64, String), String>)> = Vec::new();
@@ -4068,7 +4088,7 @@ mod desktop_runtime {
         .map(|(node, port)| (port, node, bypass_iface.is_some()))
         .collect();
       let cfg_json =
-        build_singbox_config_full(&entries, None, None, &[], bypass_iface, enable_ipv6);
+        build_singbox_config_full(&entries, relay, None, &[], bypass_iface, enable_ipv6);
       let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
       let cfg_path = rt_dir.join(format!("sing-box-target-test-{seq}.json"));
       let cfg_bytes =
@@ -4137,6 +4157,7 @@ mod desktop_runtime {
     enable_ipv6: bool,
     target_url: Option<&str>,
     progress: Option<&PoolTestProgressCtx>,
+    relay: Option<&RelayOutboundSpec>,
   ) -> Result<Vec<(String, String, Result<(u64, String), String>)>, String> {
     let active: Vec<&SubscriptionNode> = nodes
       .iter()
@@ -4162,10 +4183,11 @@ mod desktop_runtime {
         enable_ipv6,
         url,
         progress,
+        relay,
       )
       .await?
     } else {
-      run_singbox_test_batch(app, &bin, &active, bypass_iface.as_deref(), enable_ipv6, progress)
+      run_singbox_test_batch(app, &bin, &active, bypass_iface.as_deref(), enable_ipv6, progress, relay)
         .await?
     };
     if bypass_iface.is_some() {
@@ -4189,10 +4211,11 @@ mod desktop_runtime {
             enable_ipv6,
             url,
             None,
+            relay,
           )
           .await
         } else {
-          run_singbox_test_batch(app, &bin, &retry_nodes, None, enable_ipv6, None).await
+          run_singbox_test_batch(app, &bin, &retry_nodes, None, enable_ipv6, None, relay).await
         };
         if let Ok(fallback_results) = fallback_res {
           let fallback_ok: HashMap<String, (String, (u64, String))> = fallback_results
@@ -4223,7 +4246,7 @@ mod desktop_runtime {
     enable_ipv6: bool,
     target_url: Option<&str>,
   ) -> Result<Vec<(String, String, Result<(u64, String), String>)>, String> {
-    test_subscription_nodes_temp_with_progress(app, nodes, bypass_tun, enable_ipv6, target_url, None)
+    test_subscription_nodes_temp_with_progress(app, nodes, bypass_tun, enable_ipv6, target_url, None, None)
       .await
   }
 
@@ -4531,6 +4554,7 @@ pub async fn test_subscription_nodes_temp_with_progress(
   enable_ipv6: bool,
   target_url: Option<&str>,
   _progress: Option<&PoolTestProgressCtx>,
+  _relay: Option<&RelayOutboundSpec>,
 ) -> Result<Vec<(String, String, Result<(u64, String), String>)>, String> {
   test_subscription_nodes_temp(app, nodes, bypass_tun, enable_ipv6, target_url).await
 }
@@ -4820,7 +4844,7 @@ default            192.168.1.1        UGScIg                en0
   fn build_singbox_test_config_injects_bypass_interface_dns_and_clash_api() {
     let nodes = parse_subscription_content("ss://YWVzLTEyOC1nY206cGFzcw@hk.example.com:8388#HK").unwrap();
     let refs: Vec<&SubscriptionNode> = nodes.iter().collect();
-    let cfg = build_singbox_test_config(&refs, 19879, Some("en7"), false);
+    let cfg = build_singbox_test_config(&refs, 19879, Some("en7"), false, None);
     assert_eq!(cfg["route"]["default_interface"], json!("en7"));
     assert_eq!(cfg["dns"]["final"], json!("direct_dns"));
     assert_eq!(cfg["dns"]["strategy"], json!("ipv4_only"));
@@ -4844,7 +4868,7 @@ default            192.168.1.1        UGScIg                en0
       assert!(status.success(), "sing-box check failed for test bypass config");
     }
 
-    let cfg_v6 = build_singbox_test_config(&refs, 19880, Some("en7"), true);
+    let cfg_v6 = build_singbox_test_config(&refs, 19880, Some("en7"), true, None);
     let expected_v6_strategy = if has_ipv4_route() { "prefer_ipv4" } else { "ipv6_only" };
     assert_eq!(cfg_v6["dns"]["strategy"], json!(expected_v6_strategy));
     assert_eq!(cfg_v6["outbounds"][0]["domain_resolver"]["strategy"], json!(expected_v6_strategy));
@@ -4867,7 +4891,7 @@ default            192.168.1.1        UGScIg                en0
     assert_eq!(mobile_direct_v4["servers"][0]["server"], json!("223.5.5.5"));
     assert_eq!(mobile_direct_v4["servers"][0]["detour"], json!("direct"));
 
-    let cfg_direct_v6 = build_singbox_test_config(&refs, 19881, None, true);
+    let cfg_direct_v6 = build_singbox_test_config(&refs, 19881, None, true, None);
     assert_eq!(cfg_direct_v6["dns"]["strategy"], json!(expected_v6_strategy));
     assert_eq!(cfg_direct_v6["dns"]["servers"][0]["detour"], json!("direct"));
     if let Ok(bin) = desktop_runtime::resolve_singbox_binary() {
@@ -4883,7 +4907,7 @@ default            192.168.1.1        UGScIg                en0
       assert!(status.success(), "sing-box check failed for direct ipv6 config");
     }
 
-    let cfg_direct_v4 = build_singbox_test_config(&refs, 19882, None, false);
+    let cfg_direct_v4 = build_singbox_test_config(&refs, 19882, None, false, None);
     assert!(cfg_direct_v4.get("dns").is_some(), "direct test config should include dns");
     if let Ok(bin) = desktop_runtime::resolve_singbox_binary() {
       let tmp = std::env::temp_dir().join(format!("singbox-direct-v4-{}.json", uuid::Uuid::new_v4()));
