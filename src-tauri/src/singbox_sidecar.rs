@@ -2163,6 +2163,10 @@ pub fn build_singbox_config_with_bypass(
     };
     sanitize_singbox_outbound(&mut ob);
     ob.insert("tag".to_string(), json!(out_tag));
+    if relay.is_some() {
+      // patch: subscription pool nodes also chain via global front relay
+      ob.insert("detour".to_string(), json!("out_relay"));
+    }
     apply_outbound_domain_resolver(&mut ob, dns_tag, domain_strategy);
     if *bypass_tun {
       if let Some(target) = bypass_target {
